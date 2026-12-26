@@ -30,11 +30,22 @@ private extension AgeNotice {
     )
 }
 
+private extension AgeNoticeStyle {
+    static let ocean = AgeNoticeStyle(
+        tint: UIColor(red: 0.45, green: 0.90, blue: 0.83, alpha: 1),
+        background: UIColor(red: 0.06, green: 0.18, blue: 0.23, alpha: 1),
+        titleColor: .white, messageColor: .white.withAlphaComponent(0.85),
+        actionTextColor: .black, centered: false
+    )
+}
+
 private struct DemoView: View {
     @Environment(\.requestAgeRange) private var requestAgeRange
     @State private var status = "Checks off"
     @State private var preview: Preview? = ProcessInfo.processInfo.arguments.contains("-previewNotice")
         ? .temporary : nil
+    @State private var custom = ProcessInfo.processInfo.arguments.contains("-customStyle")
+    private var style: AgeNoticeStyle { custom ? .ocean : AgeNoticeStyle() }
     @State private var retry = false
     @State private var requestID = 0
 
@@ -48,6 +59,7 @@ private struct DemoView: View {
             List {
                 Section {
                     Label(status, systemImage: "lock.shield")
+                    Toggle("Custom style", isOn: $custom)
                 } footer: {
                     Text("This demo uses sample data. It never requests your age range.")
                 }
@@ -56,10 +68,10 @@ private struct DemoView: View {
                     Button("Sharing declined") { preview = .declined }
                 }
                 Section("UIKit") {
-                    UIKitButton().frame(minHeight: 44)
+                    UIKitButton(style: style).frame(minHeight: 44)
                 }
             }
-            .navigationTitle("AgeAssuranceKit")
+            .navigationTitle("AgeRangeKit")
         }
         .task(id: requestID) {
             do {
@@ -79,7 +91,7 @@ private struct DemoView: View {
         }) { item in
             switch item {
             case .temporary:
-                AgeNoticeView(.temporary) {
+                AgeNoticeView(.temporary, style: style) {
                     retry = true
                     preview = nil
                 }
@@ -88,18 +100,22 @@ private struct DemoView: View {
                     title: "No range shared",
                     message: "You can keep using the rest of the app.",
                     systemImage: "hand.raised", dismissTitle: "Done"
-                ))
+                ), style: style)
             }
         }
     }
 }
 
 private struct UIKitButton: UIViewControllerRepresentable {
+    let style: AgeNoticeStyle
     func makeUIViewController(context: Context) -> ExampleViewController { ExampleViewController() }
-    func updateUIViewController(_ controller: ExampleViewController, context: Context) {}
+    func updateUIViewController(_ controller: ExampleViewController, context: Context) {
+        controller.style = style
+    }
 }
 
 final class ExampleViewController: UIViewController, AgeAssuranceDelegate {
+    var style = AgeNoticeStyle()
     private var request: Task<Void, Never>?
     private let button = UIButton(type: .system)
 
@@ -111,7 +127,7 @@ final class ExampleViewController: UIViewController, AgeAssuranceDelegate {
     }
 
     @objc private func preview() {
-        let sheet = AgeAssuranceKit.noticeController(.temporary) { [weak self] in
+        let sheet = AgeAssuranceKit.noticeController(.temporary, style: style) { [weak self] in
             self?.retry()
         }
         present(sheet, animated: true)

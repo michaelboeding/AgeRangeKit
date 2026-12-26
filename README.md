@@ -1,16 +1,18 @@
-# AgeAssuranceKit for Swift
+# AgeRangeKit
 
-Request an age range through Apple’s Declared Age Range framework. UIKit and SwiftUI share one result type and an optional sheet for messages your app displays.
+Use Apple’s Declared Age Range framework from Swift. UIKit and SwiftUI share one result type and an optional sheet for messages your app displays.
 
-[When to use it](docs/WHY.md) · [Example app](Example/Demo.swift) · [Kotlin version](https://github.com/michaelboeding/AgeAssuranceKit-Android) · [MIT](LICENSE)
+[When to use it](docs/WHY.md) · [Customize the sheet](#customize-the-sheet) · [Example app](Example/Demo.swift) · [AgeSignalsKit for Google Play](https://github.com/michaelboeding/AgeSignalsKit) · [MIT](LICENSE)
 
 ## Install
 
-In Xcode 26.2 or later, choose **File → Add Package Dependencies**, enter the URL below and link **AgeAssuranceKit** at **0.2.0**.
+In Xcode 26.2 or later, choose **File → Add Package Dependencies**, enter the URL below and link **AgeAssuranceKit** at **0.3.0**.
 
 ```text
-https://github.com/michaelboeding/AgeAssuranceKit-Swift.git
+https://github.com/michaelboeding/AgeRangeKit.git
 ```
+
+The Swift module remains `AgeAssuranceKit`. If you update the URL in `Package.swift`, use `.product(name: "AgeAssuranceKit", package: "AgeRangeKit")` in the target dependencies.
 
 The package supports iOS 16+. Live checks require iOS 26.2+ and a supported region. Add **Declared Age Range** under **Signing & Capabilities** on the app target. Verify that the signed app has the `com.apple.developer.declared-age-range` entitlement.
 
@@ -70,11 +72,31 @@ Only `.shared` provides age information. The kit requests gates at 13, 16 and 18
 
 iOS 26.2+ exposes `isEligibleForAgeFeatures`. When both the SDK and device support iOS 26.4+ with Swift 6.3+, the kit also checks `.declaredAgeRangeRequired`. Earlier combinations rely on the broader eligibility check. Review [Apple’s regional requirements](https://developer.apple.com/support/age-assurance/) before enabling checks.
 
+## Customize the sheet
+
+<img src="docs/notice.png" width="240" alt="Default iPhone retry sheet"> <img src="docs/custom.png" width="240" alt="The same sheet with a dark background, mint accents and leading alignment">
+
+The app’s optional notice accepts a reusable style. Apple controls the system prompt. Omit `style` for the native appearance.
+
+```swift
+let notice = AgeNotice(
+    title: "Check unavailable", message: "Please try again later.",
+    systemImage: "lock.shield", dismissTitle: "Done"
+)
+let style = AgeNoticeStyle(
+    tint: .systemIndigo, background: .secondarySystemBackground,
+    titleColor: .label, messageColor: .secondaryLabel, centered: false
+)
+```
+
+- In SwiftUI, put `AgeNoticeView(notice, style: style)` inside `.sheet`.
+- In UIKit, call `present(AgeAssuranceKit.noticeController(notice, style: style), animated: true)`.
+- Use `icon: .image(logo)` with a `UIImage`, or `icon: .hidden` to omit the symbol. Set `showsGrabber: false` to hide the drag indicator.
+- For a second button, supply `actionTitle` and `onAction`. Set `actionTextColor` to adjust its contrast. UIKit dismisses before calling the action. In SwiftUI, dismiss first and retry from `onDismiss`.
+
 ## Preview and test
 
-<img src="docs/notice.png" width="260" alt="The demo’s optional retry sheet on iPhone">
-
-Apple controls the system prompt. The [demo](Example/Demo.swift) uses sample data to show a separate, optional retry sheet. Use `AgeNoticeView` in SwiftUI or `AgeAssuranceKit.noticeController(_:tint:onAction:)` in UIKit. Supply localized text and retry after dismissal.
+Turn on **Custom style** in the [demo](Example/Demo.swift) to preview both interfaces with sample data. Pass localized strings in production.
 
 Run **Demo** from [Example/Demo.xcodeproj](Example/Demo.xcodeproj) on an iOS 26.2+ simulator. Use an installed simulator name below. Test real responses in a signed app with [Apple’s sandbox](https://developer.apple.com/documentation/storekit/testing-age-assurance-in-sandbox).
 
