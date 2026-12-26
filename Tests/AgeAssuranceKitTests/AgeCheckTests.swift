@@ -1,7 +1,61 @@
 import XCTest
 @testable import AgeAssuranceKit
 
+@MainActor
+final class RecordingDelegate: AgeAssuranceDelegate {
+    private(set) var results: [AgeCheckResult] = []
+
+    func ageCheckDidFinish(_ result: AgeCheckResult) {
+        results.append(result)
+    }
+}
+
 final class AgeCheckTests: XCTestCase {
+    @MainActor func testEachCheckHasItsOwnDelegate() async throws {
+        let first = RecordingDelegate()
+        let second = RecordingDelegate()
+        let range = try XCTUnwrap(SharedAgeRange(lowerBound: 13, upperBound: 15))
+        let a = AgeAssuranceKit.deliver(to: first) { .shared(range) }
+        let b = AgeAssuranceKit.deliver(to: second) { .notShared }
+        await a.value
+        await b.value
+        XCTAssertEqual(first.results, [.shared(range)])
+        XCTAssertEqual(second.results, [.notShared])
+    }
+
+    @MainActor func testReleasedDelegateSkipsRequest() async throws {
+        var owner: RecordingDelegate? = RecordingDelegate()
+        let task = AgeAssuranceKit.deliver(to: try XCTUnwrap(owner)) {
+            XCTFail("A check started after its owner disappeared")
+            return .disabled
+        }
+        owner = nil
+        await task.value
+    }
+
+    @MainActor func testCancelWhileProviderIsRunning() async {
+        let delegate = RecordingDelegate()
+        let task = AgeAssuranceKit.deliver(to: delegate) {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return .notShared
+        }
+        await task.value
+        XCTAssertTrue(delegate.results.isEmpty)
+    }
+
+    @MainActor func testProviderCancellationSkipsCallback() async {
+        let delegate = RecordingDelegate()
+        await AgeAssuranceKit.deliver(to: delegate) { throw CancellationError() }.value
+        XCTAssertTrue(delegate.results.isEmpty)
+    }
+
+    @MainActor func testFailureReturnsOneIssue() async {
+        struct Failure: Error {}
+        let delegate = RecordingDelegate()
+        await AgeAssuranceKit.deliver(to: delegate) { throw Failure() }.value
+        XCTAssertEqual(delegate.results, [.unavailable(.unexpected)])
+    }
+
     func testStandardBands() {
         let examples: [(Int?, Int?, AgeBand)] = [
             (nil, 12, .under13), (0, 12, .under13), (13, 15, .from13To15),

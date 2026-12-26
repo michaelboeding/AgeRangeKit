@@ -3,7 +3,34 @@
 import UIKit
 
 extension AgeAssuranceKit {
-    /// Present Apple's request from a visible UIKit controller. Call on the main actor.
+    /// Keep the returned task to cancel delivery when the screen or user changes.
+    @discardableResult
+    public static func checkAge(
+        in presenter: UIViewController,
+        policy: AgeCheckPolicy,
+        delegate: any AgeAssuranceDelegate
+    ) -> Task<Void, Never> {
+        deliver(to: delegate) { [weak presenter] in
+            if policy == .disabled { return .disabled }
+            guard let presenter else { return .unavailable(.presenterUnavailable) }
+            return try await checkAge(in: presenter, policy: policy)
+        }
+    }
+
+    /// The delegate must outlive the check. Cancel the task when the view goes away.
+    @available(iOS 26.0, *)
+    @discardableResult
+    public static func checkAge(
+        using action: DeclaredAgeRangeAction,
+        policy: AgeCheckPolicy,
+        delegate: any AgeAssuranceDelegate
+    ) -> Task<Void, Never> {
+        deliver(to: delegate) {
+            try await checkAge(using: action, policy: policy)
+        }
+    }
+
+    /// Present Apple's request from a visible UIKit controller.
     public static func checkAge(
         in presenter: UIViewController,
         policy: AgeCheckPolicy
@@ -13,15 +40,21 @@ extension AgeAssuranceKit {
         guard #available(iOS 26.2, *) else { return .unavailable(.unsupportedSystem) }
 
         return try await checkedRequest(policy: policy) { [weak presenter] in
-            guard let presenter, presenter.viewIfLoaded?.window != nil,
-                  presenter.presentedViewController == nil, !presenter.isBeingDismissed
+            guard let presenter, isVisible(presenter), presenter.presentedViewController == nil
             else { return .unavailable(.presenterUnavailable) }
 
             let response = try await AgeRangeService.shared.requestAgeRange(
                 ageGates: 13, 16, 18, in: presenter
             )
+            guard isVisible(presenter) else { return .unavailable(.presenterUnavailable) }
             return translate(response)
         }
+    }
+
+    private static func isVisible(_ presenter: UIViewController) -> Bool {
+        guard let window = presenter.viewIfLoaded?.window, !window.isHidden,
+              !presenter.isBeingDismissed, !presenter.isMovingFromParent else { return false }
+        return window.windowScene?.activationState == .foregroundActive
     }
 
     /// Pass the requestAgeRange action from the current SwiftUI environment.
@@ -48,7 +81,7 @@ extension AgeAssuranceKit {
             policy: policy,
             eligible: {
                 guard try await AgeRangeService.shared.isEligibleForAgeFeatures else { return false }
-                // Xcode 26.4 introduced a finer-grained check than the eligibility flag.
+                // Older SDKs expose only the broader eligibility flag.
                 #if compiler(>=6.3)
                 if #available(iOS 26.4, *) {
                     let features = try await AgeRangeService.shared.requiredRegulatoryFeatures

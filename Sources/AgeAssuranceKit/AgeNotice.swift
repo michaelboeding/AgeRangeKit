@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-/// Text and SF Symbol for an optional app-owned feature notice. Supply localized copy.
+/// Pass localized text and an SF Symbol name.
 public struct AgeNotice: Sendable, Equatable {
     public let title: String
     public let message: String
@@ -25,13 +25,13 @@ public struct AgeNotice: Sendable, Equatable {
     }
 }
 
-/// Present with .sheet. This never requests a signal and never displays an age or a birthday.
+/// A SwiftUI sheet for explaining a check result.
 public struct AgeNoticeView: View {
     @Environment(\.dismiss) private var dismiss
     private let notice: AgeNotice
     private let action: (() -> Void)?
 
-    /// The action is optional. Dismiss the sheet from your handler before retrying.
+    /// Dismiss the sheet before retrying.
     public init(_ notice: AgeNotice, onAction: (() -> Void)? = nil) {
         self.notice = notice
         self.action = onAction

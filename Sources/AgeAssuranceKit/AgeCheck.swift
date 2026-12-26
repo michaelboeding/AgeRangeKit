@@ -1,8 +1,7 @@
-/// The app owner determines coverage. A platform flag alone cannot determine your obligations.
 public enum AgeCheckPolicy: Sendable, Equatable {
     /// Bypass all platform calls.
     case disabled
-    /// Enable only for an in-scope app and situation. The kit still checks system eligibility.
+    /// Check system eligibility first. Use only when your app is in scope.
     case requiredForEligibleUsers
 }
 
@@ -24,7 +23,7 @@ public struct SharedAgeRange: Sendable, Equatable {
         self.upperBound = upperBound
     }
 
-    /// A convenience classification only when the entire range fits one band.
+    /// Nil if the range crosses a band boundary.
     public var band: AgeBand? {
         let low = lowerBound ?? 0
         let high = upperBound ?? Int.max
@@ -55,10 +54,34 @@ public enum AgeCheckResult: Sendable, Equatable {
     case unavailable(AgeCheckIssue)
 }
 
-/// No accounts, caching, or persistence. Call once from the visible scene at the appropriate time.
+/// Receives one completed check on the main actor. The kit holds the delegate weakly.
+@MainActor
+public protocol AgeAssuranceDelegate: AnyObject {
+    func ageCheckDidFinish(_ result: AgeCheckResult)
+}
+
 @MainActor
 public enum AgeAssuranceKit {
     static let coordinator = RequestCoordinator()
+
+    static func deliver(
+        to delegate: any AgeAssuranceDelegate,
+        operation: @escaping @MainActor () async throws -> AgeCheckResult
+    ) -> Task<Void, Never> {
+        Task { @MainActor [weak delegate] in
+            guard delegate != nil, !Task.isCancelled else { return }
+            let result: AgeCheckResult
+            do {
+                result = try await operation()
+            } catch is CancellationError {
+                return
+            } catch {
+                result = .unavailable(.unexpected)
+            }
+            guard !Task.isCancelled else { return }
+            delegate?.ageCheckDidFinish(result)
+        }
+    }
 }
 
 enum ProviderResponse: Equatable, Sendable {

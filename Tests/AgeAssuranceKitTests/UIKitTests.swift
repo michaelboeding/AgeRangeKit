@@ -4,6 +4,29 @@ import XCTest
 import AgeAssuranceKit
 
 final class UIKitTests: XCTestCase {
+    @MainActor func testDelegateEntryPoint() async {
+        let presenter = UIViewController()
+        let delegate = RecordingDelegate()
+        let task = AgeAssuranceKit.checkAge(in: presenter, policy: .disabled, delegate: delegate)
+        await task.value
+        XCTAssertEqual(delegate.results, [.disabled])
+    }
+
+    @MainActor func testDisabledCheckDoesNotNeedALivePresenter() async {
+        let delegate = RecordingDelegate()
+        let task = AgeAssuranceKit.checkAge(in: UIViewController(), policy: .disabled, delegate: delegate)
+        await task.value
+        XCTAssertEqual(delegate.results, [.disabled])
+    }
+
+    @MainActor func testCancelledRequestSkipsDelivery() async {
+        let delegate = RecordingDelegate()
+        let task = AgeAssuranceKit.checkAge(in: UIViewController(), policy: .disabled, delegate: delegate)
+        task.cancel()
+        await task.value
+        XCTAssertTrue(delegate.results.isEmpty)
+    }
+
     @MainActor func testDisabledDoesNotNeedAnEntitlement() async throws {
         let result = try await AgeAssuranceKit.checkAge(in: UIViewController(), policy: .disabled)
         XCTAssertEqual(result, .disabled)
